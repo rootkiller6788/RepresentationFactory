@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .config import load_config
 from .corpus import load_corpus
 from .model import specimen_data
@@ -346,6 +347,12 @@ def _anchor_args(args: argparse.Namespace) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="representationfactory", description="测量型流水线")
+    p.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="显示版本号并退出（不读配置、不碰产物）",
+    )
     p.add_argument("--config", default="configs/default.json", help="配置文件路径；相对路径按项目根解析")
     sub = p.add_subparsers(dest="command")
 
