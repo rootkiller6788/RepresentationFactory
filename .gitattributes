@@ -1,0 +1,13 @@
+# 统一文本换行：仓库里一律 LF，检出时按平台处理。
+# 产物（out/）不入库，这里只约束源码、配置与文档。
+* text=auto
+
+*.py      text eol=lf
+*.md      text eol=lf
+*.json    text eol=lf
+*.jsonl   text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.toml    text eol=lf
+*.html    text eol=lf
+Makefile  text eol=lf
