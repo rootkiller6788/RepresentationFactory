@@ -6,3 +6,18 @@ build/
 dist/
 out/
 .venv/
+venv/
+
+# 测试 / 类型检查 / 覆盖率缓存
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+
+# 编辑器与操作系统
+.DS_Store
+Thumbs.db
+*.log
