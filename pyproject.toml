@@ -30,6 +30,10 @@ representationfactory = "representationfactory.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# PEP 561 类型标记：让使用者的类型检查器知道本包自带类型注解。
+[tool.setuptools.package-data]
+representationfactory = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
