@@ -127,6 +127,10 @@ _本 README 的「条目信息」字段来自 `factory-everything-项目总表.m
 ```
 L1-representationfactory/
 ├── main.py                     # 零安装入口（把 src/ 加进 sys.path）
+├── Makefile                    # make test / run / visualize / clean
+├── requirements-dev.txt        # 开发依赖（只有 pytest）
+├── CONTRIBUTING.md             # 改动纪律与提交约定
+├── CHANGELOG.md                # 版本记录
 ├── configs/default.json        # 唯一配置：语料/模型/观测网格/探针/消融/选择
 ├── data/
 │   ├── lexicon/lexicon.jsonl    # 词典（真值来源）
@@ -147,8 +151,10 @@ L1-representationfactory/
 │   ├── pipeline.py    # run_pipeline / write_outputs / run_and_write / load_result
 │   ├── report.py      # 报告 Markdown（随产物一起落盘）
 │   ├── visualize.py   # 单文件 HTML（内联 SVG，零 JS 框架）
-│   └── cli.py         # 子命令
-└── tests/             # pytest（36 项）
+│   ├── cli.py         # 子命令
+│   ├── __main__.py    # python -m representationfactory 入口
+│   └── py.typed       # PEP 561 类型标记
+└── tests/             # pytest（含 CLI 契约、网格基数、校验拒绝路径）
 ```
 
 ### 快速开始
@@ -156,6 +162,10 @@ L1-representationfactory/
 ```bash
 # 跑全流程并落盘（约 60~75s，确定性）
 python main.py run --out out
+
+# 等价的模块入口（需要 pip install -e . 或 PYTHONPATH=src）
+python -m representationfactory --version
+python -m representationfactory version
 
 # 只读命令：从 out/ 加载，秒级返回，一个字节都不改产物
 python main.py version
@@ -169,7 +179,10 @@ python main.py dag --dot
 python main.py visualize
 
 # 测试
-pip install pytest && pytest -q
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+# 或
+make test
 ```
 
 ### CLI 契约
