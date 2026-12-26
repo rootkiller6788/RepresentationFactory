@@ -819,20 +819,8 @@ def _layer_forward(
     return h_new, attn_out, ffn_in
 
 
-def forward(
-    model: Model,
-    data: SpecimenData,
-    want_attention: bool = False,
-    want_ffn_input: bool = False,
-    stop_after: int | None = None,
-) -> ForwardTrace:
-    """跑一遍完整前向，返回逐层隐藏状态（含第 0 层 embedding）。
-
-    ``stop_after=k`` 只跑前 k 层 —— ``calibrate()`` 标定第 l 层时只需要
-    第 1..l 层的输出，跑满 4 层会白算 4−l 层（合计多算 3+2+1 = 6 层，
-    占标定时光的 40%）。
-    """
-    # 输入噪声：让「线性可分」变成一个有难度的判定（否则全是 1.000，什么也说明不了）
+def _initial_hidden(model: Model, data: SpecimenData) -> list[list[float]]:
+    """输入层的隐藏状态：embedding + 位置噪声（让「线性可分」有难度）。"""
     noise = float(model.cfg["model"].get("input_noise", 0.0))
     seed = int(model.cfg["seed"])
     h: list[list[float]] = []
@@ -844,7 +832,21 @@ def forward(
             )
             base = [v + dv for v, dv in zip(base, offsets)]
         h.append(base)
+    return h
 
+
+def forward(
+    model: Model,
+    data: SpecimenData,
+    want_attention: bool = False,
+    want_ffn_input: bool = False,
+    stop_after: int | None = None,
+) -> ForwardTrace:
+    """跑一遍完整前向，返回逐层隐藏状态（含第 0 层 embedding）。
+
+    ``stop_after=k`` 只跑前 k 层 —— 需要中间前缀时不必算满全部层。
+    """
+    h = _initial_hidden(model, data)
     trace = ForwardTrace(hidden=[h])
     for l in range(len(model.layers)):
         h, attn, ffn_in = _layer_forward(
@@ -877,17 +879,25 @@ def calibrate(model: Model, data: SpecimenData, cfg: dict[str, Any]) -> None:
     我们应该把它如实报出来，而不是让流水线崩掉。
     """
     conj_gain = float(cfg["model"].get("conj_gain", 1.0))
+    if not any(layer.units for layer in model.layers):
+        return
 
+    # 增量前向：逐层推进隐藏状态，而不是每次标定都从 embedding 重跑前缀。
+    # 标定第 l 层只需要它的 FFN 输入（不受本层阈值影响）；标定完若后面还有层，
+    # 再用新阈值重跑**本层**一次，得到供 l+1 使用的正确隐藏状态。
+    h = _initial_hidden(model, data)
+    n_layers = len(model.layers)
     for l, layer in enumerate(model.layers):
         if not layer.units:
+            h, _, _ = _layer_forward(
+                model, h, data, l, want_attention=False, want_ffn_input=False
+            )
             continue
-        # 跑到第 l 层 FFN 的输入为止（前 l 层已标定，第 l 层的阈值暂用 0）。
-        # ``stop_after=l+1``：第 l 层（0 起）跑完就够了，后面的层还没标定、
-        # 算了也没用 —— 白算的是 4−l−1 层。
-        trace = forward(model, data, want_ffn_input=True, stop_after=l + 1)
-        if l >= len(trace.ffn_inputs):
+        h_next, _, inputs = _layer_forward(
+            model, h, data, l, want_attention=False, want_ffn_input=True
+        )
+        if inputs is None:
             break
-        inputs = trace.ffn_inputs[l]
 
         # ---- 第一遍：把合取单元的「标记项」配到与「词形项」等权 ----
         # 这一遍不改前向（w1 的标记系数只影响 FFN 输出，不影响本层的注意力输入），
@@ -936,3 +946,10 @@ def calibrate(model: Model, data: SpecimenData, cfg: dict[str, Any]) -> None:
                     f"正样本最小激活 {pmin:.4f} ≤ 负样本最大激活 {nmax:.4f}"
                 )
         layer.thresholds = [u.threshold for u in layer.units]
+        if l + 1 < n_layers:
+            # 用刚标定好的阈值重跑当前层，得到给下一层用的隐藏状态
+            h, _, _ = _layer_forward(
+                model, h, data, l, want_attention=False, want_ffn_input=False
+            )
+        else:
+            h = h_next
