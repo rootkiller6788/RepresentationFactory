@@ -801,12 +801,10 @@ def _layer_forward(
                     vj = vs[h][j]
                     for r in range(d_head):
                         acc[r] += a * vj[r]
-                # 写回残差流的第 h 段（``Wo[h]`` 是 scatter 矩阵，等价于直接切片写回，
-                # 走矩阵乘是为了让「构造式」与「随机式」走同一条代码路径）
+                # 写回残差流的第 h 段：各头的段互不重叠且初值为 0，
+                # 直接切片赋值等价于逐元素累加，但由 C 层完成拷贝。
                 a0 = h * d_head
-                out = head_out[i]
-                for r in range(d_head):
-                    out[a0 + r] += acc[r]
+                head_out[i][a0 : a0 + d_head] = acc
             per_head_alpha.append(alpha_rows)
 
         if attn_out is not None:
