@@ -240,7 +240,10 @@ class LineageDAG:
         ``compare:main`` 有 48 个输入，但它的语义是「横向对比」，
         不是「把一次观测的三类探针合成一个图」。要断言具体节点，就写具体节点。
         """
-        return sorted(n for n in self.topological() if len(self.nodes[n].inputs) > 1)
+        # 结果本来就要按名字排序，不必先跑一遍拓扑排序（``summary`` / ``to_ascii``
+        # 都会调用这里，重复 O(V+E) 排序没有意义）。DAG 的父子关系在 ``add_node``
+        # 时已保证父节点先于子节点存在，因此结构上不会有环。
+        return sorted(n for n, node in self.nodes.items() if len(node.inputs) > 1)
 
     def leaves(self) -> list[str]:
         return sorted(n for n, node in self.nodes.items() if not node.outputs)
