@@ -27,14 +27,20 @@ _TOPIC_COLORS = [
     "#c0392b", "#2980b9", "#27ae60", "#8e44ad",
     "#d35400", "#16a085", "#2c3e50", "#c0399b",
 ]
-_COLOR_BY_TOPIC: dict[str, str] = {}
 
 
-def _color_for_topic(topic: str, topics: list[str]) -> str:
-    if topic not in _COLOR_BY_TOPIC:
-        idx = topics.index(topic) if topic in topics else len(_COLOR_BY_TOPIC)
-        _COLOR_BY_TOPIC[topic] = _TOPIC_COLORS[idx % len(_TOPIC_COLORS)]
-    return _COLOR_BY_TOPIC[topic]
+def _topic_palette(topics: list[str]) -> dict[str, str]:
+    """按**本次**主题集合（排序后）分配颜色。
+
+    以前用模块级 ``_COLOR_BY_TOPIC`` 缓存：第一次渲染把颜色按当时的主题表
+    写进全局字典，之后换一份主题列表再渲染，已缓存的颜色会错位 ——
+    同一主题在两次渲染里颜色不同，图例也对不上。纯函数没有这个状态。
+    """
+    ordered = sorted(set(topics))
+    return {
+        topic: _TOPIC_COLORS[i % len(_TOPIC_COLORS)]
+        for i, topic in enumerate(ordered)
+    }
 
 
 def _svg_line_chart(
@@ -227,9 +233,10 @@ def _svg_scatter(scatter: dict[str, Any], width: int = 560, height: int = 400) -
         return y0 - (y - ymin) / (ymax - ymin) * (y1 - y0)
 
     topics = sorted({p["topic"] for p in pts})
+    palette = _topic_palette(topics)
     parts = [f'<svg viewBox="0 0 {width} {height}" width="{width}" height="{height}">']
     for p in pts:
-        c = _color_for_topic(p["topic"], topics)
+        c = palette[p["topic"]]
         parts.append(
             f'<circle cx="{px(p["x"]):.1f}" cy="{py(p["y"]):.1f}" r="4" '
             f'fill="{c}" fill-opacity="0.7"/>'
@@ -244,7 +251,7 @@ def _svg_scatter(scatter: dict[str, Any], width: int = 560, height: int = 400) -
     lx = x1 - 200
     for i, t in enumerate(topics):
         yy = ly - i * 14
-        parts.append(f'<rect x="{lx}" y="{yy}" width="10" height="10" fill="{_color_for_topic(t, topics)}"/>')
+        parts.append(f'<rect x="{lx}" y="{yy}" width="10" height="10" fill="{palette[t]}"/>')
         parts.append(f'<text x="{lx + 14}" y="{yy + 9}" font-size="10" fill="#333">{t}</text>')
     parts.append("</svg>")
     return "\n".join(parts)
