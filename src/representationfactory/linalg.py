@@ -56,13 +56,9 @@ def _dot_fallback(u: Vector, v: Vector) -> float:
     return sum(x * y for x, y in zip(u, v))
 
 
-_DOT_IMPL = _SUMPROD if _SUMPROD is not None else _dot_fallback
-
-
-def dot(u: Vector, v: Vector) -> float:
-    """点积。用 ``math.sumprod``（Python 3.12+）—— 比 ``sum(map(mul, ...))``
-    快约 1.8 倍，且同样精确。低版本回退到生成器写法。"""
-    return _DOT_IMPL(u, v)
+#: 点积。直接绑定到 ``math.sumprod`` 本身（而不是再包一层 Python 函数）——
+#: 多一层包装就是数百万次无谓的函数帧开销。
+dot = _SUMPROD if _SUMPROD is not None else _dot_fallback
 
 
 def norm(v: Vector) -> float:
