@@ -57,6 +57,11 @@ ROLE_SUBSETS: tuple[str, ...] = ("all", "ambiguous", "unambiguous")
 #: 既去重又不串味（见下方 ``_cache_key_*``）。
 _PROBE_CACHE: dict[tuple, Any] = {}
 
+#: 降维结果缓存：``(capture 指纹, layer, pooling, project, seed, spec_id)``。
+#: 同一 spec 的 cluster 与 similarity 探针会用**完全相同**的参数各降维一次；
+#: 投影是 O(n·d²) 的 Gram + 幂迭代，缓存后后者直接复用前者。
+_PROJECTION_CACHE: dict[tuple, Any] = {}
+
 
 def _capture_key(capture: "Capture") -> tuple:
     """被观测对象的身份指纹。
@@ -96,6 +101,7 @@ def clear_probe_cache() -> None:
     每个涉及探针的测试 setUp 都应调一次。
     """
     _PROBE_CACHE.clear()
+    _PROJECTION_CACHE.clear()
 
 
 
@@ -270,22 +276,40 @@ def _majority(labels: list[str]) -> float:
 # Cluster Probe
 # ----------------------------------------------------------------------
 def _projected_states(
-    states: list[list[float]], spec: StateSpec, cfg: dict[str, Any]
+    capture: Capture,
+    layer: int,
+    spec: StateSpec,
+    cfg: dict[str, Any],
 ) -> tuple[list[list[float]], Any]:
     """按 spec 决定是否降维后探针。
 
     ``project="pca"`` 时探针只在 2 维上做 —— 这会**显著降低**准确率，
     而那正是这一行要展示的事实：「降维丢掉了多少可分性」。
+    结果按 spec 的完整口径（含种子与 ``spec_id``）缓存，cluster 与
+    similarity 两条链路对同一 spec 只算一次 PCA。
     """
     if spec.project == "none":
-        return states, None
-    proj = reduce_states(
-        states,
-        "pca" if spec.project == "pca" else spec.project,
-        cfg,
-        seed_parts=("pca", int(cfg["seed"]), spec.spec_id),
+        return states_for(capture, layer, spec.pooling), None
+    seed = int(cfg["seed"])
+    key = (
+        _capture_key(capture),
+        layer,
+        spec.pooling,
+        spec.project,
+        seed,
+        spec.spec_id,
     )
-    return proj.coords, proj
+    if key in _PROJECTION_CACHE:
+        return _PROJECTION_CACHE[key]
+    proj = reduce_states(
+        states_for(capture, layer, spec.pooling),
+        spec.project,
+        cfg,
+        seed_parts=("pca", seed, spec.spec_id),
+    )
+    result = (proj.coords, proj)
+    _PROJECTION_CACHE[key] = result
+    return result
 
 
 def run_cluster_probe(
@@ -317,8 +341,7 @@ def run_cluster_probe(
     # 同一 layer 的所有属性/子集共用这一份。
     proj_by_layer: dict[int, list[list[float]]] = {}
     for layer in layers:
-        X = states_for(capture, layer, spec.pooling)
-        Xp, _ = _projected_states(X, spec, cfg)
+        Xp, _ = _projected_states(capture, layer, spec, cfg)
         proj_by_layer[layer] = Xp
 
     curves: dict[str, LayerCurve] = {}
@@ -421,8 +444,7 @@ def run_similarity_probe(
     layers = [int(x) for x in cfg["observation"]["layers"]]
     by_layer: dict[int, list[list[float]]] = {}
     for layer in layers:
-        X = states_for(capture, layer, spec.pooling)
-        Xp, _ = _projected_states(X, spec, cfg)
+        Xp, _ = _projected_states(capture, layer, spec, cfg)
         by_layer[layer] = Xp
     matrix = layer_similarity_matrix(by_layer, layers, spec.similarity)
 

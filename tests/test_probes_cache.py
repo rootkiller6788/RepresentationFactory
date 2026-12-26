@@ -5,7 +5,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from representationfactory.probes import states_for
+from representationfactory.probes import (
+    _projected_states,
+    clear_probe_cache,
+    states_for,
+)
+from representationfactory.schema import StateSpec
 
 H = [
     [1.0, 2.0],
@@ -48,3 +53,20 @@ def test_sentence_pooling_averages_each_sentence() -> None:
 def test_unknown_pooling_rejected() -> None:
     with pytest.raises(ValueError, match="未知的池化方式"):
         states_for(_capture(), 0, "mean")
+
+
+def test_projected_states_cache_reuses_projection() -> None:
+    clear_probe_cache()
+    cap = SimpleNamespace(
+        model=SimpleNamespace(name="m"),
+        meta={"attention_samples": 4},
+        data=SimpleNamespace(n_tokens=4, n_sentences=1, sequences=[[0, 1, 2, 3]]),
+        _states_cache={},
+    )
+    cap.hidden_at = lambda layer: H
+    spec = StateSpec("constructive", "token", "cka", "by_sentence", "pca")
+    cfg = {"seed": 1, "observation": {"pca_components": 2, "power_iters": 5}}
+    coords_a, proj_a = _projected_states(cap, 0, spec, cfg)
+    coords_b, proj_b = _projected_states(cap, 0, spec, cfg)
+    assert coords_a is coords_b
+    assert proj_a is proj_b
