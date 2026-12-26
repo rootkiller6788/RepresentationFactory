@@ -241,7 +241,9 @@ def _build_lineage(result: LabResult) -> LineageDAG:
     return dag
 
 
-def _assemble(result: LabResult, captures: dict[str, Capture], data: Any) -> None:
+def _assemble(
+    result: LabResult, captures: dict[str, Capture], data: Any, corpus: Any
+) -> None:
     result.matrix = build_matrix(result)
     result.ablations = ablation_summary(result)
     result.findings = assemble_findings(result)
@@ -253,7 +255,6 @@ def _assemble(result: LabResult, captures: dict[str, Capture], data: Any) -> Non
         )
     result.dag = _build_lineage(result)
     model_names = list(result.cfg["model"]["models"])
-    corpus = load_corpus(result.cfg)
     digest = _version_digest(result.cfg, corpus, model_names)
     result.version = Version(
         version_id=f"{result.cfg.get('version_tag', 'v1')}-{digest}",
@@ -291,7 +292,7 @@ def run_pipeline(cfg: dict[str, Any]) -> LabResult:
         )
 
     result = LabResult(corpus=corpus.stats(str(cfg.get("corpus", {}).get("name", "corpus"))), runs=runs, cfg=cfg)
-    _assemble(result, captures, data)
+    _assemble(result, captures, data, corpus)
     result._captures = captures  # 供 write_outputs 取注意力样本
     result._corpus = corpus  # 供 run_and_write 把生成的语料落盘
     return result
