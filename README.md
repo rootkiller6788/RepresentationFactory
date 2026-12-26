@@ -304,4 +304,4 @@ make test
 | `run` 把生成的语料写回 `corpus.sentences`（缓存不是死代码） | `test_run_materializes_sentences_cache` |
 | `write_corpus` 产出的文件能被 `load_corpus` 的 digest 判据接受 | `test_write_then_read_is_consistent` |
 
-> 测试套件：**171 passed, 1 skipped**。首次运行会因生成 `out/` 耗时约 60s，其后从磁盘加载 <1s。
+> 测试套件：**179 passed, 1 skipped**。首次运行会因生成 `out/` 耗时约 50s，其后从磁盘加载 <1s。
