@@ -348,20 +348,28 @@ def build_sentences(lexicon: Lexicon, cfg: dict[str, Any]) -> list[Sentence]:
     n_sentences = int(cfg["corpus"].get("n_sentences", 80))
     seed = int(cfg["seed"])
     topics = lexicon.topics
+    marker_by_topic: dict[str, str] = {}
+    for form, topic in sorted(lexicon.markers.items()):
+        marker_by_topic.setdefault(topic, form)
+    # 每个 (主题, 角色) 的候选池与句数无关，先算一次；否则每句 7 个槽位都要
+    # 重新扫一遍词典（280 句 = 1960 次）。不改变任何 rng 调用顺序。
+    pools: dict[tuple[str, str], tuple[list[str], list[str], list[str]]] = {}
+    for topic in topics:
+        for role in dict.fromkeys(ROLE_TEMPLATE):
+            candidates = _forms_with_role(lexicon, role, topic)
+            ambiguous_here = [f for f in candidates if lexicon.is_ambiguous(f)]
+            generic_here = [f for f in candidates if not lexicon.is_ambiguous(f)]
+            pools[(topic, role)] = (candidates, ambiguous_here, generic_here)
     sentences: list[Sentence] = []
     for si in range(n_sentences):
         rng = make_rng("sentences", seed, si)
         topic = topics[si % len(topics)]  # 轮流，保证各主题句数均衡
-        marker_form = next(f for f, t in sorted(lexicon.markers.items()) if t == topic)
+        marker_form = marker_by_topic[topic]
 
         # 1) 按模板逐槽填词
         slots: list[str] = []
         for role in ROLE_TEMPLATE:
-            candidates = _forms_with_role(lexicon, role, topic)
-            ambiguous_here = [
-                f for f in candidates if lexicon.is_ambiguous(f)
-            ]
-            generic_here = [f for f in candidates if not lexicon.is_ambiguous(f)]
+            candidates, ambiguous_here, generic_here = pools[(topic, role)]
             use_ambiguous = (
                 role in AMBIGUOUS_SLOT_ROLES
                 and ambiguous_here

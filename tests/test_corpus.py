@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from representationfactory.corpus import (
     Corpus,
+    build_sentences,
     corpus_from_rows,
     corpus_to_rows,
     load_corpus,
@@ -62,6 +63,13 @@ def test_corpus_generation_is_deterministic(cfg) -> None:
     b = load_corpus(cfg)
     assert [s.to_dict() for s in a.sentences] == [s.to_dict() for s in b.sentences]
     assert a.lexicon.digest() == b.lexicon.digest()
+
+
+def test_build_sentences_matches_materialized_corpus(cfg) -> None:
+    """预计算候选词池是纯优化：重新生成的句子必须与落盘语料逐句一致。"""
+    corpus = load_corpus(cfg)
+    rebuilt = build_sentences(corpus.lexicon, cfg)
+    assert [s.to_dict() for s in rebuilt] == [s.to_dict() for s in corpus.sentences]
 
 
 def test_corpus_rows_roundtrip(cfg) -> None:
