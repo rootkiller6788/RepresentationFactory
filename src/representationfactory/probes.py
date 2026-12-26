@@ -107,12 +107,19 @@ def states_for(capture: Capture, layer: int, pooling: str) -> list[list[float]]:
 
     ``token``    = 每个位置一行（本项目的主要视图）；
     ``sentence`` = 每句一行（句内均值），**只用于句级属性**。
+
+    结果按 ``(layer, pooling)`` 缓存在 capture 上：池化 / 逐行拷贝只做一次，
+    48 个观测配置共享同一份只读状态表（调用方不要原地修改返回的行）。
     """
+    key = (layer, pooling)
+    cache = getattr(capture, "_states_cache", None)
+    if cache is not None and key in cache:
+        return cache[key]
     H = capture.hidden_at(layer)
     if pooling == "token":
-        return [list(v) for v in H]
-    if pooling == "sentence":
-        out: list[list[float]] = []
+        out = [list(v) for v in H]
+    elif pooling == "sentence":
+        out = []
         pos = 0
         for seq in capture.data.sequences:
             n = len(seq)
@@ -123,8 +130,11 @@ def states_for(capture: Capture, layer: int, pooling: str) -> list[list[float]]:
             means = [sum(row[j] for row in block) / n for j in range(d)]
             out.append(means)
             pos += n
-        return out
-    raise ValueError(f"未知的池化方式 {pooling!r}")
+    else:
+        raise ValueError(f"未知的池化方式 {pooling!r}")
+    if cache is not None:
+        cache[key] = out
+    return out
 
 
 def labels_for(

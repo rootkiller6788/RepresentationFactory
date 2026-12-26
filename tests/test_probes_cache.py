@@ -1,0 +1,50 @@
+"""``states_for`` 的池化缓存：同一层同一池化只算 / 拷贝一次。"""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from representationfactory.probes import states_for
+
+H = [
+    [1.0, 2.0],
+    [3.0, 4.0],
+    [5.0, 6.0],
+    [7.0, 8.0],
+]
+
+
+def _capture() -> SimpleNamespace:
+    cap = SimpleNamespace(
+        data=SimpleNamespace(sequences=[[0, 1], [2, 3]]),
+        _states_cache={},
+    )
+    cap.hidden_at = lambda layer: H
+    return cap
+
+
+def test_token_pooling_is_cached_per_layer_and_pooling() -> None:
+    cap = _capture()
+    first = states_for(cap, 0, "token")
+    second = states_for(cap, 0, "token")
+    assert first == H and first is second
+    assert first is not H, "缓存仍应是拷贝，避免调用方误改 trace"
+
+
+def test_sentence_pooling_averages_each_sentence() -> None:
+    cap = _capture()
+    pooled = states_for(cap, 0, "sentence")
+    assert pooled == [[2.0, 3.0], [6.0, 7.0]]
+    assert pooled is states_for(cap, 0, "sentence")
+
+    def _hidden(layer: int) -> list[list[float]]:
+        return H
+
+    cap.hidden_at = _hidden  # 换掉源函数也不影响已缓存的键
+    assert states_for(cap, 0, "sentence") is pooled
+
+
+def test_unknown_pooling_rejected() -> None:
+    with pytest.raises(ValueError, match="未知的池化方式"):
+        states_for(_capture(), 0, "mean")

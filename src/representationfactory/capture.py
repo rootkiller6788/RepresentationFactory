@@ -61,6 +61,11 @@ class Capture:
     attention_sample_sentences: list[int] = field(default_factory=list)
     #: {spec_id: 该 spec 专属的观测结果} 由上层填，这里只放抓取本身
     meta: dict[str, Any] = field(default_factory=dict)
+    #: ``(layer, pooling) -> 池化后的状态表``，由 ``probes.states_for`` 填充。
+    #: 同一个 capture 被同一模型的 24 个观测配置共享，池化结果只需算 / 拷贝一次。
+    _states_cache: dict[tuple[int, str], list[list[float]]] = field(
+        default_factory=dict, repr=False
+    )
 
     @property
     def layers(self) -> list[int]:
