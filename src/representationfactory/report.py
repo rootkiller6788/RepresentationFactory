@@ -131,7 +131,7 @@ def _section_curves(result: LabResult) -> str:
     lines.append("**ASCII 曲线**（纵轴为线性探针测试准确率）：")
     lines.append("")
     for o in onsets:
-        c = ref.curve(o.property, o.subset) if hasattr(o, "subset") else ref.curve(o.property)
+        c = ref.curve(o.property, o.subset)
         if c is None:
             continue
         lines.append(f"_{o.spec_key}_（chance={c.chance:.3f}）：")
@@ -265,6 +265,7 @@ def _section_products(result: LabResult) -> str:
         "scatter.json",
         "attention.json",
         "version.json",
+        "report.md",
     ):
         lines.append(f"- `{p}`")
     if result.version is not None:
