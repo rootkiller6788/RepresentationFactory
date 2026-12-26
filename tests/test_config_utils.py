@@ -4,12 +4,19 @@
 """
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
 import pytest
 
-from representationfactory.config import deep_merge, load_jsonl, resolve_path
+from representationfactory.config import (
+    DEFAULTS,
+    deep_merge,
+    load_config,
+    load_jsonl,
+    resolve_path,
+)
 
 
 def test_load_jsonl_missing_file_returns_empty(tmp_path: Path) -> None:
@@ -51,6 +58,25 @@ def test_deep_merge_with_none_is_equal_to_base() -> None:
 def test_deep_merge_replaces_list_wholesale() -> None:
     base = {"layers": [0, 1, 2]}
     assert deep_merge(base, {"layers": [0, 4]}) == {"layers": [0, 4]}
+
+
+def test_deep_merge_copies_untouched_branches() -> None:
+    base = {"keep": {"x": 0}, "layers": [0, 1]}
+    override = {"layers": [2]}
+    merged = deep_merge(base, override)
+    merged["keep"]["x"] = 9
+    merged["layers"].append(3)
+    assert base == {"keep": {"x": 0}, "layers": [0, 1]}
+    assert override["layers"] == [2]
+
+
+def test_load_config_does_not_alias_defaults() -> None:
+    root = Path(__file__).resolve().parent.parent
+    before = copy.deepcopy(DEFAULTS)
+    cfg = load_config(root / "configs" / "default.json")
+    cfg["model"]["subspaces"]["lexical"] += 1
+    cfg["observation"]["layers"].append(99)
+    assert DEFAULTS == before
 
 
 def test_resolve_path_joins_relative() -> None:

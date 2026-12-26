@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import copy
 import itertools
 import json
 from pathlib import Path
@@ -164,15 +165,20 @@ DEFAULTS: dict[str, Any] = {
 
 
 def deep_merge(base: dict[str, Any], override: dict[str, Any] | None) -> dict[str, Any]:
-    """递归合并：``override`` 里出现的键覆盖 ``base``，嵌套字典逐层合并。"""
-    out = dict(base)
+    """递归合并：``override`` 里出现的键覆盖 ``base``，嵌套字典逐层合并。
+
+    返回**深拷贝**：结果与 ``base`` / ``override`` 不共享任何可变容器。
+    否则 ``load_config`` 返回的嵌套字典 / 列表会直接指向模块级 ``DEFAULTS``
+    （那份浅拷贝 `dict(base)` 留下的坑），调用方改一次配置就会污染下一次加载。
+    """
+    out = copy.deepcopy(base)
     if not override:
         return out
     for key, value in override.items():
         if isinstance(value, dict) and isinstance(out.get(key), dict):
             out[key] = deep_merge(out[key], value)
         else:
-            out[key] = value
+            out[key] = copy.deepcopy(value)
     return out
 
 
