@@ -83,6 +83,12 @@ _AXIS_ABBR: dict[str, dict[str, str]] = {
     "project": {"none": "raw", "pca": "pca"},
 }
 
+#: :meth:`StateSpec.from_spec_id` 的反查表，模块加载时建一次 ——
+#: ``load_result`` 每条 run 都要反序列化一次 spec_id，不必每次重建。
+_AXIS_ABBR_REV: dict[str, dict[str, str]] = {
+    axis: {v: k for k, v in abbr.items()} for axis, abbr in _AXIS_ABBR.items()
+}
+
 
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -280,13 +286,10 @@ class StateSpec:
         model = parts[0]
         if model not in MODELS:
             raise ValueError(f"spec_id 里的模型 {model!r} 未知；合法值：{sorted(MODELS)}")
-        # 反查缩写表：{轴: {缩写: 取值}}
-        rev: dict[str, dict[str, str]] = {
-            axis: {v: k for k, v in abbr.items()} for axis, abbr in _AXIS_ABBR.items()
-        }
+        # 反查缩写表：{轴: {缩写: 取值}}（模块级预计算）
         kwargs: dict[str, str] = {}
         for axis, abbr in zip(OBSERVATION_AXES[1:], parts[1:]):
-            table = rev[axis]
+            table = _AXIS_ABBR_REV[axis]
             if abbr not in table:
                 raise ValueError(
                     f"spec_id 里的 {axis} 取值 {abbr!r} 不是已知缩写；"
