@@ -66,6 +66,12 @@ def test_gram_symmetric_and_frobenius() -> None:
     assert linalg.frobenius2(linalg.eye(3)) == pytest.approx(3.0)
 
 
+def test_gram_columns_matches_gram() -> None:
+    x = [[1.0, 2.0, -1.0], [3.0, 4.0, 2.0], [0.5, -2.0, 1.5]]
+    cols = linalg.transpose(x)
+    assert linalg.gram_columns(cols) == linalg.gram(x)
+
+
 def test_solve_multi_inverts() -> None:
     a = [[2.0, 1.0], [1.0, 3.0]]
     x = linalg.solve_multi(a, linalg.eye(2))

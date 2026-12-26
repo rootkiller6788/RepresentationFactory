@@ -86,6 +86,26 @@ def matmul(a: Matrix, b: Matrix) -> Matrix:
     return [[dot(row, col) for col in bt] for row in a]
 
 
+def gram_columns(cols: Matrix) -> Matrix:
+    """由**列向量**直接算 ``XᵀX``（d×d）。
+
+    调用方若已经持有列向量（如 CKA 要反复做跨层内积），可以省掉重复转置。
+    """
+    d = len(cols)
+    if d == 0:
+        return []
+    out = zeros(d)
+    for i in range(d):
+        oi = out[i]
+        ci = cols[i]
+        for j in range(i, d):
+            oi[j] = dot(ci, cols[j])
+    for i in range(d):
+        for j in range(i):
+            out[i][j] = out[j][i]
+    return out
+
+
 def gram(x: Matrix) -> Matrix:
     """``XᵀX``（d×d）。d ≤ 40，直接算；n 远大于 d 时这是更便宜的那一侧。
 
@@ -99,18 +119,7 @@ def gram(x: Matrix) -> Matrix:
     """
     if not x:
         return []
-    d = len(x[0])
-    cols = [[row[j] for row in x] for j in range(d)]
-    out = zeros(d)
-    for i in range(d):
-        oi = out[i]
-        ci = cols[i]
-        for j in range(i, d):
-            oi[j] = dot(ci, cols[j])
-    for i in range(d):
-        for j in range(i):
-            out[i][j] = out[j][i]
-    return out
+    return gram_columns(transpose(x))
 
 
 def frobenius2(a: Matrix) -> float:

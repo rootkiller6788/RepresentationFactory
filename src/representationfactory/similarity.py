@@ -33,7 +33,16 @@ from __future__ import annotations
 
 import math
 
-from .linalg import center_columns, dot, frobenius2, gram, matmul, transpose, norm
+from .linalg import (
+    center_columns,
+    dot,
+    frobenius2,
+    gram,
+    gram_columns,
+    matmul,
+    transpose,
+    norm,
+)
 
 #: 观测网格里的三种度量。它们的**区别**是本模块存在的理由，见模块文档。
 #: 这个元组同时是 ``configs/default.json`` 里 ``observation.similarities``
@@ -96,22 +105,30 @@ def _cka_from_centered(
     yc: list[list[float]],
     fxx: float | None = None,
     fyy: float | None = None,
+    cols_x: list[list[float]] | None = None,
+    cols_y: list[list[float]] | None = None,
 ) -> float:
     """已中心化输入的 CKA 内核。
 
-    ``fxx`` / ``fyy`` 可由调用方预计算（``||XᵀX||_F²``）—— 层 × 层矩阵里
-    同一层的中心化与 Gram 会被复用 ``O(L)`` 次，不必每对都重算一遍。
+    ``fxx`` / ``fyy`` 可由调用方预计算（``||XᵀX||_F²``），``cols_x`` /
+    ``cols_y`` 可由调用方预计算（列向量）—— 层 × 层矩阵里同一层的中心化、
+    转置与 Gram 会被复用 ``O(L)`` 次，不必每对都重算一遍。
     """
     if len(xc) != len(yc):
         raise ValueError(f"行数不同，无法比较：{len(xc)} vs {len(yc)}")
     if not xc:
         return 0.0
-    gxy = matmul(transpose(xc), yc)
+    if cols_x is None:
+        cols_x = transpose(xc)
+    if cols_y is None:
+        cols_y = transpose(yc)
+    # 等价于 matmul(transpose(xc), yc)：逐元素 dot(列 i of xc, 列 j of yc)。
+    gxy = [[dot(cx, cy) for cy in cols_y] for cx in cols_x]
     num = frobenius2(gxy)
     if fxx is None:
-        fxx = frobenius2(gram(xc))
+        fxx = frobenius2(gram_columns(cols_x))
     if fyy is None:
-        fyy = frobenius2(gram(yc))
+        fyy = frobenius2(gram_columns(cols_y))
     den = math.sqrt(fxx * fyy)
     if den <= 0.0:
         return 0.0
@@ -189,11 +206,14 @@ def layer_similarity_matrix(
     out = [[0.0] * n for _ in range(n)]
     if metric == "cka":
         centered: list[list[list[float]]] = []
+        columns: list[list[list[float]]] = []
         frob: list[float] = []
         for layer in layers:
             xc, _ = center_columns(states_by_layer[layer])
             centered.append(xc)
-            frob.append(frobenius2(gram(xc)))
+            cols = transpose(xc)
+            columns.append(cols)
+            frob.append(frobenius2(gram_columns(cols)))
         for i in range(n):
             for j in range(i, n):
                 if i == j:
@@ -202,7 +222,10 @@ def layer_similarity_matrix(
                     den = math.sqrt(frob[i] * frob[i])
                     v = frob[i] / den if den > 0.0 else 0.0
                 else:
-                    v = _cka_from_centered(centered[i], centered[j], frob[i], frob[j])
+                    v = _cka_from_centered(
+                        centered[i], centered[j], frob[i], frob[j],
+                        columns[i], columns[j],
+                    )
                 out[i][j] = v
                 out[j][i] = v
         return out
