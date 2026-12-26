@@ -116,3 +116,14 @@ def test_layer_matrix_diagonal_and_symmetry() -> None:
         assert m[i][i] == pytest.approx(1.0)
         for j in range(3):
             assert m[i][j] == pytest.approx(m[j][i])
+
+
+@pytest.mark.parametrize("metric", SIMILARITY_METRICS)
+def test_layer_matrix_precomputation_matches_pairwise(metric: str) -> None:
+    """预计算中心化 / Gram 是纯优化：结果必须与逐对调用逐位相同。"""
+    states = {0: X, 1: Y, 2: [[2.0, 1.0], [1.0, 3.0], [0.0, -1.0], [4.0, 0.0]]}
+    layers = [0, 1, 2]
+    m = layer_similarity_matrix(states, layers, metric)
+    for i, li in enumerate(layers):
+        for j, lj in enumerate(layers):
+            assert m[i][j] == similarity_of(states[li], states[lj], metric)

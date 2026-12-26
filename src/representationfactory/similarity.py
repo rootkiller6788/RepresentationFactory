@@ -88,11 +88,31 @@ def linear_cka(x: list[list[float]], y: list[list[float]]) -> float:
         return 0.0
     xc, _ = center_columns(x)
     yc, _ = center_columns(y)
+    return _cka_from_centered(xc, yc)
+
+
+def _cka_from_centered(
+    xc: list[list[float]],
+    yc: list[list[float]],
+    fxx: float | None = None,
+    fyy: float | None = None,
+) -> float:
+    """已中心化输入的 CKA 内核。
+
+    ``fxx`` / ``fyy`` 可由调用方预计算（``||XᵀX||_F²``）—— 层 × 层矩阵里
+    同一层的中心化与 Gram 会被复用 ``O(L)`` 次，不必每对都重算一遍。
+    """
+    if len(xc) != len(yc):
+        raise ValueError(f"行数不同，无法比较：{len(xc)} vs {len(yc)}")
+    if not xc:
+        return 0.0
     gxy = matmul(transpose(xc), yc)
-    gxx = gram(xc)
-    gyy = gram(yc)
     num = frobenius2(gxy)
-    den = math.sqrt(frobenius2(gxx) * frobenius2(gyy))
+    if fxx is None:
+        fxx = frobenius2(gram(xc))
+    if fyy is None:
+        fyy = frobenius2(gram(yc))
+    den = math.sqrt(fxx * fyy)
     if den <= 0.0:
         return 0.0
     return num / den
@@ -160,9 +180,36 @@ def layer_similarity_matrix(
 
     对角线恒为 1（自己和自己比）—— 这是自洽性检查，
     测试里用 ``matrix[i][i] ≈ 1`` 钉住；不等于 1 说明度量实现有问题。
+
+    ``centered_cosine`` / ``cka`` 先把每层**中心化一次**再算上三角：
+    逐对调用 ``similarity_of`` 会把同一层的 ``center_columns`` / ``gram``
+    重复算 ``O(L)`` 遍，而 CKA 的 Gram 是 O(n·d²) 的大头。
     """
     n = len(layers)
     out = [[0.0] * n for _ in range(n)]
+    if metric == "cka":
+        centered: list[list[list[float]]] = []
+        frob: list[float] = []
+        for layer in layers:
+            xc, _ = center_columns(states_by_layer[layer])
+            centered.append(xc)
+            frob.append(frobenius2(gram(xc)))
+        for i in range(n):
+            for j in range(i, n):
+                v = _cka_from_centered(centered[i], centered[j], frob[i], frob[j])
+                out[i][j] = v
+                out[j][i] = v
+        return out
+    if metric == "centered_cosine":
+        centered = [
+            center_columns(states_by_layer[layer])[0] for layer in layers
+        ]
+        for i in range(n):
+            for j in range(i, n):
+                v = mean_cosine(centered[i], centered[j])
+                out[i][j] = v
+                out[j][i] = v
+        return out
     for i in range(n):
         for j in range(i, n):
             v = similarity_of(states_by_layer[layers[i]], states_by_layer[layers[j]], metric)
