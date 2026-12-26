@@ -186,10 +186,11 @@ def _html_attention(attn: dict[str, Any]) -> str:
         n = samp["n"]
         parts.append(f"<h4>句 {samp['sentence_id']}（主题 {samp['topic']}）</h4>")
         parts.append(f"<p>{samp['text']}</p>")
-        # 只画第 0 个头、每层
+        # 只画第 0 个头、每层。``attention`` 的第 l 项是第 l+1 个 block
+        # （L0 是 embedding，没有注意力矩阵；HeadStats.layer 也是从 1 起）。
         for l, per_head in enumerate(samp["attention"]):
             head0 = per_head[0] if per_head else []
-            parts.append(f"<p>层 L{l} / 头 0：</p>")
+            parts.append(f"<p>层 L{l + 1} / 头 0：</p>")
             parts.append('<table class="heat">')
             for i, row in enumerate(head0):
                 cells = []

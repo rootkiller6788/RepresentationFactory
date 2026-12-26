@@ -29,3 +29,21 @@ def test_scatter_colors_do_not_leak_between_renders() -> None:
     svg_single = visualize._svg_scatter(single)
     assert f'fill="{visualize._TOPIC_COLORS[0]}"' in svg_single
     assert visualize._TOPIC_COLORS[1] not in svg_single
+
+
+def test_attention_heatmap_uses_one_based_block_layers() -> None:
+    attn = {
+        "samples": [
+            {
+                "sentence_id": "s0",
+                "topic": "t",
+                "text": "a",
+                "n": 1,
+                "marker_index": 0,
+                "attention": [[[[1.0]]]],  # 第 1 个 block 的 (head0) 1×1 矩阵
+            }
+        ]
+    }
+    html = visualize._html_attention(attn)
+    assert "层 L1 / 头 0" in html
+    assert "层 L0" not in html
