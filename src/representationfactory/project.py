@@ -26,7 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .linalg import power_iteration, project, random_projection, standardize_columns
+from .linalg import gram, power_iteration, project, random_projection, standardize_columns
 from .rng import make_rng
 
 #: 降维方法。``random`` 是**对照**，不是可选实现 —— 见模块文档第 3 点。
@@ -127,23 +127,12 @@ def reduce_states(
 def _covariance(xs: list[list[float]]) -> list[list[float]]:
     """标准化之后协方差就是 ``XᵀX / n``。
 
-    单独写出来（而不是在调用处内联）是为了让「协方差」只有一份定义 ——
-    PCA 与「方差解释率」必须用同一个矩阵算，否则两者会各说各话。
+    复用 :func:`~.linalg.gram`（按列 ``math.sumprod``）而不是在这里再写一遍
+    按行累加：那份实现是 O(n·d²) 次 Python 循环，而 CKA 与 PCA 本来就共用
+    ``gram``（见 ``linalg.py`` 模块文档）—— 这里内联一份重复实现，既让
+    PCA 成为最慢的热点，也违背了「同一个量只有一份实现」的纪律。
     """
     if not xs:
         return []
-    d = len(xs[0])
     n = len(xs)
-    out = [[0.0] * d for _ in range(d)]
-    for row in xs:
-        for i in range(d):
-            ri = row[i]
-            if ri == 0.0:
-                continue
-            oi = out[i]
-            for j in range(i, d):
-                oi[j] += ri * row[j]
-    for i in range(d):
-        for j in range(i):
-            out[i][j] = out[j][i]
-    return [[v / n for v in row] for row in out]
+    return [[v / n for v in row] for row in gram(xs)]
