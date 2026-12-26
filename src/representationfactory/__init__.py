@@ -23,7 +23,7 @@
     python main.py probe --kind cluster       # 线性可分性探针
     python main.py graph --dot                # Representation Graph
     python main.py compare                    # 跨模型 / 跨头对比
-    python main.py explain --position s01#3   # 血缘三问
+    python main.py explain --position 3:12    # 血缘三问（layer:token）
 """
 
 from __future__ import annotations
