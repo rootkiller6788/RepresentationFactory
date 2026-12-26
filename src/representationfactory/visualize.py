@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+from html import escape
 from pathlib import Path
 from typing import Any
 
@@ -113,7 +114,7 @@ def _svg_line_chart(
         ly = y1 + 4 + i * 14
         parts.append(f'<rect x="{lx}" y="{ly}" width="10" height="10" fill="{s["color"]}"/>')
         parts.append(
-            f'<text x="{lx + 14}" y="{ly + 9}" font-size="10" fill="#333">{s["label"]}</text>'
+            f'<text x="{lx + 14}" y="{ly + 9}" font-size="10" fill="#333">{escape(str(s["label"]))}</text>'
         )
     parts.append("</svg>")
     return "\n".join(parts)
@@ -173,7 +174,8 @@ def _svg_graph(g: Any, width: int = 520, height: int = 420) -> str:
     if g.clusters:
         parts.append("<p>功能组（连通分量）：</p><ul>")
         for i, comp in enumerate(g.clusters):
-            parts.append(f"<li>组 {i + 1}：{', '.join(sorted(comp))}</li>")
+            names = escape(", ".join(sorted(comp)))
+            parts.append(f"<li>组 {i + 1}：{names}</li>")
         parts.append("</ul>")
     return "\n".join(parts)
 
@@ -184,8 +186,11 @@ def _html_attention(attn: dict[str, Any]) -> str:
     parts = []
     for samp in attn["samples"][:3]:
         n = samp["n"]
-        parts.append(f"<h4>句 {samp['sentence_id']}（主题 {samp['topic']}）</h4>")
-        parts.append(f"<p>{samp['text']}</p>")
+        parts.append(
+            f"<h4>句 {escape(str(samp['sentence_id']))}"
+            f"（主题 {escape(str(samp['topic']))}）</h4>"
+        )
+        parts.append(f"<p>{escape(str(samp['text']))}</p>")
         # 只画第 0 个头、每层。``attention`` 的第 l 项是第 l+1 个 block
         # （L0 是 embedding，没有注意力矩阵；HeadStats.layer 也是从 1 起）。
         for l, per_head in enumerate(samp["attention"]):
@@ -253,7 +258,7 @@ def _svg_scatter(scatter: dict[str, Any], width: int = 560, height: int = 400) -
     for i, t in enumerate(topics):
         yy = ly - i * 14
         parts.append(f'<rect x="{lx}" y="{yy}" width="10" height="10" fill="{palette[t]}"/>')
-        parts.append(f'<text x="{lx + 14}" y="{yy + 9}" font-size="10" fill="#333">{t}</text>')
+        parts.append(f'<text x="{lx + 14}" y="{yy + 9}" font-size="10" fill="#333">{escape(t)}</text>')
     parts.append("</svg>")
     return "\n".join(parts)
 

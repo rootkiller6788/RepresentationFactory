@@ -47,3 +47,23 @@ def test_attention_heatmap_uses_one_based_block_layers() -> None:
     html = visualize._html_attention(attn)
     assert "层 L1 / 头 0" in html
     assert "层 L0" not in html
+
+
+def test_html_attention_escapes_dynamic_text() -> None:
+    attn = {
+        "samples": [
+            {
+                "sentence_id": "s<1>",
+                "topic": "a&b",
+                "text": "<script>alert(1)</script>",
+                "n": 1,
+                "marker_index": 0,
+                "attention": [[[[1.0]]]],
+            }
+        ]
+    }
+    html = visualize._html_attention(attn)
+    assert "<script>" not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+    assert "a&amp;b" in html
+    assert "s&lt;1&gt;" in html
