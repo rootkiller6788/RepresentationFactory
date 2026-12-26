@@ -196,7 +196,13 @@ def layer_similarity_matrix(
             frob.append(frobenius2(gram(xc)))
         for i in range(n):
             for j in range(i, n):
-                v = _cka_from_centered(centered[i], centered[j], frob[i], frob[j])
+                if i == j:
+                    # 自身与自身的交叉 Gram 就是 gram(xc) 本身（逐位相同），
+                    # 对角项直接复用已算好的 ||XᵀX||_F，不必再做一次 O(d²n) 自乘。
+                    den = math.sqrt(frob[i] * frob[i])
+                    v = frob[i] / den if den > 0.0 else 0.0
+                else:
+                    v = _cka_from_centered(centered[i], centered[j], frob[i], frob[j])
                 out[i][j] = v
                 out[j][i] = v
         return out
