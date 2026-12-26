@@ -731,6 +731,21 @@ def _layer_forward(
         offsets.append(acc_off)
         acc_off += len(seq)
 
+    # 不随句子/位置变化的权重与单元元数据统一提到循环外：原先每个句子都重建
+    # 一遍 ``Wk`` / ``Wv`` 列表与 ``w1s`` / ``thr``，280 句 × 17 轮纯属重复。
+    wq = [layer.Wq[h] for h in range(n_heads)]
+    wk = [layer.Wk[h] for h in range(n_heads)]
+    wv = [layer.Wv[h] for h in range(n_heads)]
+    bq = layer.bq
+    bk = layer.bk
+    units = layer.units
+    w1s = [u.w1 for u in units]
+    thr = [u.threshold for u in units]
+    # w2 只有少数非零（构造式是一热，随机式是稠密）：预先压成 (下标, 权重)
+    # 列表，内层就不用再扫 48 维并逐项判零。
+    w2_terms = [[(r, val) for r, val in enumerate(u.w2) if val] for u in units]
+    has_units = bool(w2_terms)
+
     for si, seq in enumerate(data.sequences):
         n = len(seq)
         if n == 0:
@@ -741,20 +756,18 @@ def _layer_forward(
         hs = h_prev[start : start + n]
 
         # 逐头的 q / k（先算全，避免在内层重复矩阵乘）
-        kw = [layer.Wk[h] for h in range(n_heads)]
-        vw = [layer.Wv[h] for h in range(n_heads)]
         qs = [
             [
-                [_dot(layer.Wq[h][r], hs[i]) + layer.bq[h][r] for r in range(d_head)]
+                [_dot(wq[h][r], hs[i]) + bq[h][r] for r in range(d_head)]
                 for i in range(n)
             ]
             for h in range(n_heads)
         ]
         ks = [
-            [[_dot(kw[h][r], hs[j]) + layer.bk[h][r] for r in range(d_head)] for j in range(n)]
+            [[_dot(wk[h][r], hs[j]) + bk[h][r] for r in range(d_head)] for j in range(n)]
             for h in range(n_heads)
         ]
-        vs = [[_matvec(vw[h], hs[j]) for j in range(n)] for h in range(n_heads)]
+        vs = [[_matvec(wv[h], hs[j]) for j in range(n)] for h in range(n_heads)]
 
         head_out = [[0.0] * d_model for _ in range(n)]
         per_head_alpha: list[list[list[float]]] = []
@@ -788,24 +801,19 @@ def _layer_forward(
             attn_out.append(per_head_alpha)
 
         # masked write + FFN
-        units = layer.units
-        w1s = [u.w1 for u in units]
-        thr = [u.threshold for u in units]
         for i in range(n):
             a_vec = head_out[i]
             delta = _mask_span(a_vec, layer.target_span)
             if want_ffn_input:
                 ffn_in.append(list(a_vec))
-            if units:
+            if has_units:
                 # 只有点火的单元才参与累加：gelu 会输出 0，跳过它们能省掉大部分乘法
-                for j, u in enumerate(units):
+                for j in range(len(w1s)):
                     act = gelu(_dot(w1s[j], a_vec) - thr[j])
                     if act == 0.0:
                         continue
-                    w2 = u.w2
-                    for r in range(d_model):
-                        if w2[r]:
-                            delta[r] += act * w2[r]
+                    for r, w in w2_terms[j]:
+                        delta[r] += act * w
             h_new[start + i] = [hv + dv for hv, dv in zip(h_prev[start + i], delta)]
 
     return h_new, attn_out, ffn_in
