@@ -289,6 +289,17 @@ def _noise_vector(
     return tuple(rng.gauss(0.0, sigma) for _ in range(dim))
 
 
+#: 构造式 FFN 单元的 ``w1`` 只有 6~7 个非零分量（稀疏 ±1 码），随机对照是稠密的。
+#: 非零数不超过这个阈值时走稀疏点积：跳过 40 个零分量，避开一次 C 层调用开销。
+_SPARSE_DOT_LIMIT = 12
+
+
+def _sparse_terms(vec: list[float]) -> list[tuple[int, float]] | None:
+    """把稀疏向量压成 ``(下标, 值)`` 列表；稠密向量返回 ``None``。"""
+    terms = [(i, v) for i, v in enumerate(vec) if v]
+    return terms if len(terms) <= _SPARSE_DOT_LIMIT else None
+
+
 def _unrank_combination(rank: int, n: int, k: int) -> tuple[int, ...]:
     """把 ``rank`` 解成一个长度为 ``k`` 的递增下标组（字典序 unranking）。
 
@@ -740,6 +751,7 @@ def _layer_forward(
     bk = layer.bk
     units = layer.units
     w1s = [u.w1 for u in units]
+    w1_terms = [_sparse_terms(u.w1) for u in units]
     thr = [u.threshold for u in units]
     # w2 只有少数非零（构造式是一热，随机式是稠密）：预先压成 (下标, 权重)
     # 列表，内层就不用再扫 48 维并逐项判零。
@@ -809,7 +821,14 @@ def _layer_forward(
             if has_units:
                 # 只有点火的单元才参与累加：gelu 会输出 0，跳过它们能省掉大部分乘法
                 for j in range(len(w1s)):
-                    act = gelu(_dot(w1s[j], a_vec) - thr[j])
+                    terms = w1_terms[j]
+                    if terms is None:
+                        pre = _dot(w1s[j], a_vec)
+                    else:
+                        pre = 0.0
+                        for idx, val in terms:
+                            pre += val * a_vec[idx]
+                    act = gelu(pre - thr[j])
                     if act == 0.0:
                         continue
                     for r, w in w2_terms[j]:
@@ -906,7 +925,17 @@ def calibrate(model: Model, data: SpecimenData, cfg: dict[str, Any]) -> None:
             if not u.balance:
                 continue
             _, _, idx = u.balance
-            prim = [_dot(u.w1, inputs[i]) for i in u.expected]
+            terms = _sparse_terms(u.w1)
+            if terms is None:
+                prim = [_dot(u.w1, inputs[i]) for i in u.expected]
+            else:
+                prim = []
+                for i in u.expected:
+                    xi = inputs[i]
+                    s = 0.0
+                    for j, val in terms:
+                        s += val * xi[j]
+                    prim.append(s)
             sec = [inputs[i][idx] for i in u.expected]
             p_mean = sum(prim) / len(prim) if prim else 0.0
             s_mean = sum(sec) / len(sec) if sec else 0.0
@@ -924,9 +953,18 @@ def calibrate(model: Model, data: SpecimenData, cfg: dict[str, Any]) -> None:
         for u in layer.units:
             pos: list[float] = []
             neg: list[float] = []
-            for i in range(data.n_tokens):
-                act = _dot(u.w1, inputs[i])
-                (pos if i in u.expected else neg).append(act)
+            terms = _sparse_terms(u.w1)
+            if terms is None:
+                for i in range(data.n_tokens):
+                    act = _dot(u.w1, inputs[i])
+                    (pos if i in u.expected else neg).append(act)
+            else:
+                for i in range(data.n_tokens):
+                    xi = inputs[i]
+                    act = 0.0
+                    for j, val in terms:
+                        act += val * xi[j]
+                    (pos if i in u.expected else neg).append(act)
             if not pos:
                 u.threshold = 0.0
                 continue
