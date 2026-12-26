@@ -223,14 +223,19 @@ def fit_ridge(
     x: list[list[float]],
     labels: list[str],
     lam: float,
+    xtx: list[list[float]] | None = None,
 ) -> tuple[list[str], list[list[float]]]:
     """闭式岭回归。返回 ``(classes, W)``，``W`` 是 ``d × C``。
 
     **没有随机性、没有迭代**：同样的输入必得同样的 W。
     这是「曲线可复现」的前提（见模块文档第 1 点）。
+
+    ``xtx`` 可由调用方传入预计算的 ``XᵀX``（同一层里多个属性的训练行
+    相同时共用一份），不传时现算。
     """
     classes = sorted(set(labels))
-    xtx = gram(x)
+    if xtx is None:
+        xtx = gram(x)
     d = len(xtx)
     # ``XᵀY`` 按类累加，而不是真的去乘 one-hot 矩阵。
     # 乘 one-hot 是 O(n·d·C)：217 个词形 × 1664 个训练样本 × 48 维 ≈ 1700 万次
@@ -346,6 +351,9 @@ def run_cluster_probe(
 
     curves: dict[str, LayerCurve] = {}
     skipped: list[str] = []
+    # 同一 spec 内多个属性可能筛出完全相同的训练行（如 role/all 与 topic/all
+    # 都保留全部位置）；按 (layer, 训练行) 复用 XᵀX 与构造好的行列表。
+    row_cache: dict[tuple[int, tuple[int, ...]], tuple[list[list[float]], list[list[float]]]] = {}
     for prop in spec.applicable_properties:
         wanted = subsets if prop == "role" else ["all"]
         # ``all`` 必须在列里，否则曲线集不完整（报告会静默少一档）
@@ -383,12 +391,20 @@ def run_cluster_probe(
             train_rows, test_rows = tr2, te2
             train_labels = [all_labels[r] for r in train_rows]
             test_labels = [all_labels[r] for r in test_rows]
+            train_key = tuple(train_rows)
             accs: list[float] = []
             for layer in layers:
                 Xp = proj_by_layer[layer]
-                xtr = [Xp[r] for r in train_rows]
+                cache_key = (layer, train_key)
+                cached = row_cache.get(cache_key)
+                if cached is None:
+                    xtr = [Xp[r] for r in train_rows]
+                    xtx = gram(xtr)
+                    row_cache[cache_key] = (xtr, xtx)
+                else:
+                    xtr, xtx = cached
                 xte = [Xp[r] for r in test_rows]
-                classes, w = fit_ridge(xtr, train_labels, lam)
+                classes, w = fit_ridge(xtr, train_labels, lam, xtx)
                 pred = _predict(xte, classes, w)
                 accs.append(sum(int(p == t) for p, t in zip(pred, test_labels)) / len(test_labels))
 

@@ -5,9 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from representationfactory.linalg import gram
 from representationfactory.probes import (
     _projected_states,
     clear_probe_cache,
+    fit_ridge,
     states_for,
 )
 from representationfactory.schema import StateSpec
@@ -70,3 +72,12 @@ def test_projected_states_cache_reuses_projection() -> None:
     coords_b, proj_b = _projected_states(cap, 0, spec, cfg)
     assert coords_a is coords_b
     assert proj_a is proj_b
+
+
+def test_fit_ridge_accepts_precomputed_gram() -> None:
+    x = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [2.0, -1.0]]
+    labels = ["a", "b", "a", "b"]
+    classes_a, w_a = fit_ridge(x, labels, 1.0)
+    classes_b, w_b = fit_ridge(x, labels, 1.0, gram(x))
+    assert classes_a == classes_b
+    assert w_a == w_b
