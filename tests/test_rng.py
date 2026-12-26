@@ -52,6 +52,16 @@ def test_stable_hash64_is_order_sensitive() -> None:
     assert stable_hash64("a", "b") != stable_hash64("b", "a")
 
 
+def test_noise_vector_matches_direct_rng_and_is_cached() -> None:
+    from representationfactory.model import _noise_vector
+
+    rng = make_rng("noise", 20260930, 3, 5)
+    expected = [rng.gauss(0.0, 0.15) for _ in range(6)]
+    got = _noise_vector(20260930, 3, 5, 0.15, 6)
+    assert list(got) == expected
+    assert _noise_vector(20260930, 3, 5, 0.15, 6) is got
+
+
 def test_no_dependence_on_python_hash_seed() -> None:
     """改变 ``PYTHONHASHSEED``，派生值必须完全不变。"""
     code = (

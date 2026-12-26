@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 from .corpus import Corpus, Lexicon
@@ -273,6 +274,19 @@ def gelu(x: float) -> float:
 
 def _matvec(m: list[list[float]], v: list[float]) -> list[float]:
     return [_dot(row, v) for row in m]
+
+
+@lru_cache(maxsize=16384)
+def _noise_vector(
+    seed: int, sentence: int, index: int, sigma: float, dim: int
+) -> tuple[float, ...]:
+    """位置噪声向量 —— 只取决于 ``(seed, 句号, 句内下标, 强度, 维度)``。
+
+    标定阶段每层都要重跑一次 ``forward``，噪声本身却与层、模型无关。
+    缓存后同一组位置（2240 个）在多次前向与两个标本之间只派生一次高斯序列。
+    """
+    rng = make_rng("noise", seed, sentence, index)
+    return tuple(rng.gauss(0.0, sigma) for _ in range(dim))
 
 
 def _unrank_combination(rank: int, n: int, k: int) -> tuple[int, ...]:
@@ -812,12 +826,15 @@ def forward(
     """
     # 输入噪声：让「线性可分」变成一个有难度的判定（否则全是 1.000，什么也说明不了）
     noise = float(model.cfg["model"].get("input_noise", 0.0))
+    seed = int(model.cfg["seed"])
     h: list[list[float]] = []
     for i, form in enumerate(data.forms):
         base = list(model.E[model.lexicon.form_ids[form]])
         if noise > 0.0:
-            rng = make_rng("noise", int(model.cfg["seed"]), data.sentence_of[i], data.index_in_sentence[i])
-            base = [v + rng.gauss(0.0, noise) for v in base]
+            offsets = _noise_vector(
+                seed, data.sentence_of[i], data.index_in_sentence[i], noise, len(base)
+            )
+            base = [v + dv for v, dv in zip(base, offsets)]
         h.append(base)
 
     trace = ForwardTrace(hidden=[h])
