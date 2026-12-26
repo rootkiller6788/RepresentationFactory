@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from .schema import MODELS, OBSERVATION_AXES, PROPERTIES, StateSpec
+from .similarity import SIMILARITY_METRICS
 
 DEFAULTS: dict[str, Any] = {
     "pipeline_id": "representationfactory",
@@ -278,7 +279,8 @@ def _validate_observation(cfg: dict[str, Any]) -> None:
     obs = cfg["observation"]
     allowed = {
         "poolings": {"token", "sentence"},
-        "similarities": {"cosine", "centered_cosine", "cka"},
+        # 单一来源：观测网格里合法的相似度集合就是 similarity 模块的注册表
+        "similarities": set(SIMILARITY_METRICS),
         "splits": {"by_sentence", "by_token"},
         "projects": {"none", "pca"},
     }

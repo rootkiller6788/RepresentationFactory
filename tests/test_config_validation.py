@@ -182,3 +182,10 @@ def test_ablation_reference_must_be_in_grid(c) -> None:
     c["ablation"]["reference"] = "no-such-spec"
     with pytest.raises(ValueError, match="ablation.reference"):
         validate(c)
+
+
+def test_similarity_axis_matches_similarity_registry(cfg) -> None:
+    """配置校验的合法相似度集合必须与 similarity.SIMILARITY_METRICS 同源。"""
+    from representationfactory.similarity import SIMILARITY_METRICS
+
+    assert tuple(cfg["observation"]["similarities"]) == SIMILARITY_METRICS
