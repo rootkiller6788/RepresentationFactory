@@ -65,6 +65,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .corpus import Corpus, Lexicon
+from .linalg import dot as _dot
 from .rng import make_rng
 
 #: 数值下限。softmax / 除法里用它挡 0，不用 ``1e-12`` 这种魔法数散落各处。
@@ -268,12 +269,6 @@ def gelu(x: float) -> float:
     标定的容错小得多。
     """
     return 0.5 * x * (1.0 + math.tanh(0.7978845608028654 * (x + 0.044715 * x * x * x)))
-
-
-def _dot(u: list[float], v: list[float]) -> float:
-    if hasattr(math, "sumprod"):
-        return math.sumprod(u, v)
-    return sum(a * b for a, b in zip(u, v))
 
 
 def _matvec(m: list[list[float]], v: list[float]) -> list[float]:

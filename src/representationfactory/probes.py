@@ -40,7 +40,7 @@ from typing import Any
 
 from .capture import Capture
 from .corpus import Lexicon
-from .linalg import add_ridge, gram, solve_multi
+from .linalg import add_ridge, dot, gram, solve_multi
 from .project import reduce_states
 from .rng import make_rng
 from .schema import HeadStats, LayerCurve, ProbeResult, PROBE_KINDS, StateSpec
@@ -233,16 +233,14 @@ def fit_ridge(
 def _predict(
     x: list[list[float]], classes: list[str], w: list[list[float]]
 ) -> list[str]:
-    # ``w`` 是 d×C。**先取列**再用 ``math.sumprod``：直接按行写生成器是
+    # ``w`` 是 d×C。**先取列**再用点积：直接按行写生成器是
     # O(n·C·d) 次 Python 运算，取列后是 n·C 次 C 层调用（实测快约 20 倍）。
     cols = [[w[r][c] for r in range(len(w))] for c in range(len(classes))]
     out: list[str] = []
     for row in x:
         best_i, best_v = 0, -1e30
         for c in range(len(classes)):
-            v = math.sumprod(row, cols[c]) if hasattr(math, "sumprod") else sum(
-                a * b for a, b in zip(row, cols[c])
-            )
+            v = dot(row, cols[c])
             if v > best_v:
                 best_i, best_v = c, v
         out.append(classes[best_i])

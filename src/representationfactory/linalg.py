@@ -47,12 +47,22 @@ def transpose(a: Matrix) -> Matrix:
     return [[a[i][j] for i in range(n)] for j in range(m)]
 
 
+#: ``math.sumprod``（Python 3.12+）在导入时解析一次。热路径上 ``dot`` 会被调用
+#: 数百万次，每次再 ``hasattr`` 一遍纯属浪费。低版本回退到生成器写法。
+_SUMPROD = getattr(math, "sumprod", None)
+
+
+def _dot_fallback(u: Vector, v: Vector) -> float:
+    return sum(x * y for x, y in zip(u, v))
+
+
+_DOT_IMPL = _SUMPROD if _SUMPROD is not None else _dot_fallback
+
+
 def dot(u: Vector, v: Vector) -> float:
     """点积。用 ``math.sumprod``（Python 3.12+）—— 比 ``sum(map(mul, ...))``
     快约 1.8 倍，且同样精确。低版本回退到生成器写法。"""
-    if hasattr(math, "sumprod"):
-        return math.sumprod(u, v)
-    return sum(x * y for x, y in zip(u, v))
+    return _DOT_IMPL(u, v)
 
 
 def norm(v: Vector) -> float:
