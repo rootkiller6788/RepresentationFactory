@@ -44,6 +44,7 @@ from .linalg import add_ridge, dot, gram, solve_multi
 from .project import reduce_states
 from .rng import make_rng
 from .schema import HeadStats, LayerCurve, ProbeResult, PROBE_KINDS, StateSpec
+from .similarity import layer_similarity_matrix
 
 #: 三种划分/评测口径的角色子集。``unambiguous`` 是 ``role`` 曲线的第三档 ——
 #: 它与 ``ambiguous`` 的分离正是「句法分化发生在第几层」这件事的直接证据。
@@ -479,7 +480,6 @@ def run_similarity_probe(
     key = _similarity_cache_key(capture, spec)
     if key in _PROBE_CACHE:
         return _PROBE_CACHE[key]
-    from .similarity import layer_similarity_matrix
 
     layers = [int(x) for x in cfg["observation"]["layers"]]
     by_layer: dict[int, list[list[float]]] = {}
