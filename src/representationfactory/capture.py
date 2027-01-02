@@ -159,17 +159,14 @@ def capture_model(
     trace = forward(model, data, want_attention=True)
     heads = head_statistics(trace, data)
     n_sentences = data.n_sentences
-    sample_ids = (
-        sorted(range(min(n_samples, n_sentences)))
-        if n_samples < n_sentences
-        else list(range(n_sentences))
-    )
+    sample_ids = list(range(min(n_samples, n_sentences)))
     if len(sample_ids) < n_sentences:
         # 只保留前几句的完整矩阵，其余换成 None（**不是**删掉元素 ——
         # 删掉会让 sentence_index 与真实句号错位）
+        sample_set = set(sample_ids)
         for l in range(len(trace.attention)):
             for si in range(n_sentences):
-                if si not in sample_ids:
+                if si not in sample_set:
                     trace.attention[l][si] = [[] for _ in trace.attention[l][si]]
     return Capture(
         model=model,
