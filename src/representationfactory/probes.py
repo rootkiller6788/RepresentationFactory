@@ -254,6 +254,10 @@ def fit_ridge(
     ``xtx`` 可由调用方传入预计算的 ``XᵀX``（同一层里多个属性的训练行
     相同时共用一份），不传时现算。
     """
+    if len(x) != len(labels):
+        raise ValueError(
+            f"特征行数与标签数不一致：{len(x)} 行 vs {len(labels)} 个标签"
+        )
     classes = sorted(set(labels))
     if xtx is None:
         xtx = gram(x)

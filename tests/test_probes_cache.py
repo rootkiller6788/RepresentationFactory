@@ -129,3 +129,8 @@ def test_capture_key_distinguishes_same_shape_specimens() -> None:
         )
 
     assert _capture_key(_cap(a)) != _capture_key(_cap(b))
+
+
+def test_fit_ridge_rejects_length_mismatch() -> None:
+    with pytest.raises(ValueError, match="不一致"):
+        fit_ridge([[1.0, 0.0]], ["a", "b"], 1.0)
