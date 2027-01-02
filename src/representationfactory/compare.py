@@ -200,7 +200,6 @@ def build_matrix(result: LabResult) -> list[dict[str, Any]]:
     列 = 五个观测轴 + 控制标记 + 头条指标 + 逐属性分化层。
     这是报告里那张大表，也是 ``--dot`` 之外最主要的「全部观测怎么排」视图。
     """
-    ref = result.reference_run()
     rows: list[dict[str, Any]] = []
     for r in result.runs:
         onset = differentiation_map(r)
