@@ -407,7 +407,10 @@ def _scatter_span(span: tuple[int, int], d_model: int) -> list[list[float]]:
 
 def _mask_span(vec: list[float], span: tuple[int, int]) -> list[float]:
     a, b = span
-    return [v if a <= i < b else 0.0 for i, v in enumerate(vec)]
+    out = [0.0] * len(vec)
+    if a < b:
+        out[a:b] = vec[a:b]
+    return out
 
 
 def _build_attention(
