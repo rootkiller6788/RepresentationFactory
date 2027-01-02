@@ -791,10 +791,14 @@ def _layer_forward(
             alpha_rows: list[list[float]] = []
             for i in range(n):
                 qi = qs[h][i]
-                logits = [
-                    _dot(qi, ks[h][j]) * scale - layer.alibi * abs(i - j)
-                    for j in range(n)
-                ]
+                if layer.alibi == 0.0:
+                    # 零斜率层（随机对照的全部层、构造式深层）省掉距离项
+                    logits = [_dot(qi, ks[h][j]) * scale for j in range(n)]
+                else:
+                    logits = [
+                        _dot(qi, ks[h][j]) * scale - layer.alibi * abs(i - j)
+                        for j in range(n)
+                    ]
                 alpha = softmax(logits)
                 alpha_rows.append(alpha)
                 # 加权和按 d_head 列做一次 math.sumprod：原先 n×d_head 次
