@@ -141,6 +141,8 @@ def solve_multi(a: Matrix, b: Matrix) -> Matrix:
     k = len(b[0]) if b else 0
     # 增广矩阵 [A | B]，原地消元
     m = [list(a[i]) + list(b[i]) for i in range(d)]
+    # 前向消元：只消主元下方的行（Gauss-Jordan 会把上方也消一遍，
+    # 等于多做近一半的右端矩阵行变换）；回代阶段再补上三角部分。
     for col in range(d):
         # 部分主元
         piv = max(range(col, d), key=lambda r: abs(m[r][col]))
@@ -153,17 +155,28 @@ def solve_multi(a: Matrix, b: Matrix) -> Matrix:
             m[col], m[piv] = m[piv], m[col]
         inv = 1.0 / m[col][col]
         row_c = m[col]
-        row_c[col:] = [v * inv for v in row_c[col:]]
-        for r in range(d):
-            if r == col:
-                continue
+        for j in range(col, d + k):
+            row_c[j] *= inv
+        for r in range(col + 1, d):
             factor = m[r][col]
             if factor == 0.0:
                 continue
             row_r = m[r]
-            row_r[col:] = [
-                a - factor * b for a, b in zip(row_r[col:], row_c[col:])
-            ]
+            for j in range(col, d + k):
+                row_r[j] -= factor * row_c[j]
+    # 回代：对角已归一成 1，m[i][d:] 从下往上更新为解 X[i]
+    for i in range(d - 1, -1, -1):
+        row_i = m[i]
+        xi = row_i[d:]
+        for j in range(i + 1, d):
+            coeff = row_i[j]
+            if coeff == 0.0:
+                continue
+            xj = m[j][d:]
+            for c in range(k):
+                xi[c] -= coeff * xj[c]
+        if k:
+            row_i[d:] = xi
     return [m[i][d:] for i in range(d)]
 
 
