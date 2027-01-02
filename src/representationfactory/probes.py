@@ -180,11 +180,29 @@ def labels_for(
 # ----------------------------------------------------------------------
 # 划分
 # ----------------------------------------------------------------------
+def _sentence_test_set(
+    capture: Capture, spec: StateSpec, cfg: dict[str, Any]
+) -> set[int]:
+    """按句划分时的测试句集合。
+
+    洗牌只取决于 ``(seed, spec_id)``，与属性 / 子集无关 —— 同一 spec 的
+    多条曲线可以共用这一份，不必每条曲线都重新洗一次 280 个句子。
+    """
+    frac = float(cfg["observation"]["test_fraction"])
+    rng = make_rng("split", int(cfg["seed"]), spec.spec_id)
+    n_sentences = len(capture.data.sequences)
+    order = list(range(n_sentences))
+    rng.shuffle(order)
+    n_test = max(1, int(round(n_sentences * frac)))
+    return set(order[:n_test])
+
+
 def train_test_split(
     capture: Capture,
     spec: StateSpec,
     cfg: dict[str, Any],
     rows: list[int],
+    test_sentences: set[int] | None = None,
 ) -> tuple[list[int], list[int]]:
     """划分训练 / 测试。
 
@@ -193,16 +211,15 @@ def train_test_split(
 
     ``by_token``：直接按位置随机分。这是**对照**，不是可选实现：
     它的数字会更高，而那正是它要展示的陷阱。
+
+    ``test_sentences`` 可由调用方传入预计算的测试句集合（同一 spec 复用）。
     """
     data = capture.data
     frac = float(cfg["observation"]["test_fraction"])
     rng = make_rng("split", int(cfg["seed"]), spec.spec_id)
     if spec.split == "by_sentence":
-        n_sentences = len(data.sequences)
-        order = list(range(n_sentences))
-        rng.shuffle(order)
-        n_test = max(1, int(round(n_sentences * frac)))
-        test_sentences = set(order[:n_test])
+        if test_sentences is None:
+            test_sentences = _sentence_test_set(capture, spec, cfg)
         sent_of = data.sentence_of
         train, test = [], []
         for r in rows:
@@ -354,6 +371,11 @@ def run_cluster_probe(
     # 同一 spec 内多个属性可能筛出完全相同的训练行（如 role/all 与 topic/all
     # 都保留全部位置）；按 (layer, 训练行) 复用 XᵀX 与构造好的行列表。
     row_cache: dict[tuple[int, tuple[int, ...]], tuple[list[list[float]], list[list[float]]]] = {}
+    sentence_test_set = (
+        _sentence_test_set(capture, spec, cfg)
+        if spec.split == "by_sentence"
+        else None
+    )
     for prop in spec.applicable_properties:
         wanted = subsets if prop == "role" else ["all"]
         # ``all`` 必须在列里，否则曲线集不完整（报告会静默少一档）
@@ -362,7 +384,9 @@ def run_cluster_probe(
             if len(rows) < 2:
                 skipped.append(f"{prop}/{subset}: 位置太少")
                 continue
-            train_rows, test_rows = train_test_split(capture, spec, cfg, rows)
+            train_rows, test_rows = train_test_split(
+                capture, spec, cfg, rows, sentence_test_set
+            )
             if not train_rows or not test_rows:
                 skipped.append(f"{prop}/{subset}: 划分后有一侧为空")
                 continue

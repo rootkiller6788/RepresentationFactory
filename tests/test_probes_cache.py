@@ -8,9 +8,11 @@ import pytest
 from representationfactory.linalg import gram
 from representationfactory.probes import (
     _projected_states,
+    _sentence_test_set,
     clear_probe_cache,
     fit_ridge,
     states_for,
+    train_test_split,
 )
 from representationfactory.schema import StateSpec
 
@@ -81,3 +83,20 @@ def test_fit_ridge_accepts_precomputed_gram() -> None:
     classes_b, w_b = fit_ridge(x, labels, 1.0, gram(x))
     assert classes_a == classes_b
     assert w_a == w_b
+
+
+def test_train_test_split_reuses_precomputed_test_sentences() -> None:
+    cap = SimpleNamespace(
+        data=SimpleNamespace(
+            sequences=[[0, 1], [2, 3], [4, 5], [6, 7]],
+            sentence_of=[0, 0, 1, 1, 2, 2, 3, 3],
+        )
+    )
+    spec = StateSpec("constructive", "token", "cka", "by_sentence", "none")
+    cfg = {"seed": 7, "observation": {"test_fraction": 0.25}}
+    rows = [0, 1, 2, 3, 4, 5, 6, 7]
+    default = train_test_split(cap, spec, cfg, rows)
+    explicit = train_test_split(
+        cap, spec, cfg, rows, _sentence_test_set(cap, spec, cfg)
+    )
+    assert default == explicit
