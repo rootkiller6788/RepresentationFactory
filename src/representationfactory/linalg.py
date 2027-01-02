@@ -191,12 +191,8 @@ def add_ridge(a: Matrix, lam: float) -> Matrix:
 def column_means(x: Matrix) -> Vector:
     if not x:
         return []
-    n, d = len(x), len(x[0])
-    out = [0.0] * d
-    for row in x:
-        for j in range(d):
-            out[j] += row[j]
-    return [v / n for v in out]
+    n = len(x)
+    return [sum(col) / n for col in zip(*x)]
 
 
 def center_columns(x: Matrix) -> tuple[Matrix, Vector]:
