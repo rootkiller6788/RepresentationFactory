@@ -793,14 +793,11 @@ def _layer_forward(
                 ]
                 alpha = softmax(logits)
                 alpha_rows.append(alpha)
-                acc = [0.0] * d_head
-                for j in range(n):
-                    a = alpha[j]
-                    if a == 0.0:
-                        continue
-                    vj = vs[h][j]
-                    for r in range(d_head):
-                        acc[r] += a * vj[r]
+                # 加权和按 d_head 列做一次 math.sumprod：原先 n×d_head 次
+                # Python 内层累加，现在是 d_head 次 C 层点积。
+                acc = [
+                    _dot(alpha, col) for col in zip(*vs[h])
+                ]
                 # 写回残差流的第 h 段：各头的段互不重叠且初值为 0，
                 # 直接切片赋值等价于逐元素累加，但由 C 层完成拷贝。
                 a0 = h * d_head
