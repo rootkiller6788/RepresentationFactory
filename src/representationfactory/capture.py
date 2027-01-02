@@ -102,6 +102,8 @@ def head_statistics(trace: ForwardTrace, data: SpecimenData) -> list[HeadStats]:
     - ``mean_offset``  平均看多远（「注意力的有效半径」）
     """
     out: list[HeadStats] = []
+    _log = math.log
+    _abs = abs
     for l in range(len(trace.attention)):
         n_heads = len(trace.attention[l][0])
         for h in range(n_heads):
@@ -113,15 +115,20 @@ def head_statistics(trace: ForwardTrace, data: SpecimenData) -> list[HeadStats]:
                 if n == 0:
                     continue
                 marker = data.marker_index[si]
-                log_n = math.log(n) if n > 1 else 1.0
+                log_n = _log(n) if n > 1 else 1.0
                 for i in range(n):
                     row = alpha[i]
-                    ent_sum += -sum(p * math.log(p + 1e-15) for p in row) / log_n
+                    row_ent = 0.0
+                    row_off = 0.0
+                    for j, p in enumerate(row):
+                        row_ent += p * _log(p + 1e-15)
+                        row_off += _abs(i - j) * p
+                    ent_sum += -row_ent / log_n
                     self_sum += row[i]
                     loc_sum += row[max(0, i - 1)] + row[min(n - 1, i + 1)]
                     if marker >= 0:
                         sink_sum += row[marker]
-                    off_sum += sum(abs(i - j) * p for j, p in enumerate(row))
+                    off_sum += row_off
                     cnt += 1
             cnt = max(cnt, 1)
             out.append(
