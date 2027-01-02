@@ -189,6 +189,32 @@ def similarity_of(
     raise ValueError(f"未知的相似度度量 {metric!r}；合法值：{sorted(DISPATCHABLE_METRICS)}")
 
 
+def _row_norms(x: list[list[float]]) -> list[float]:
+    """逐位置的 L2 范数（预计算给逐位置余弦复用）。"""
+    return [math.sqrt(dot(row, row)) for row in x]
+
+
+def _mean_cosine_precomputed(
+    x: list[list[float]],
+    y: list[list[float]],
+    nx: list[float],
+    ny: list[float],
+) -> float:
+    """与 :func:`mean_cosine` 相同，但复用已算好的逐位置范数。"""
+    if len(x) != len(y):
+        raise ValueError(f"行数不同，无法逐位置比较：{len(x)} vs {len(y)}")
+    if not x:
+        return 0.0
+    total = 0.0
+    for a, b, na, nb in zip(x, y, nx, ny):
+        if na == 0.0 or nb == 0.0:
+            c = 0.0
+        else:
+            c = dot(a, b) / (na * nb)
+        total += c
+    return total / len(x)
+
+
 def layer_similarity_matrix(
     states_by_layer: dict[int, list[list[float]]],
     layers: list[int],
@@ -199,9 +225,9 @@ def layer_similarity_matrix(
     对角线恒为 1（自己和自己比）—— 这是自洽性检查，
     测试里用 ``matrix[i][i] ≈ 1`` 钉住；不等于 1 说明度量实现有问题。
 
-    ``centered_cosine`` / ``cka`` 先把每层**中心化一次**再算上三角：
-    逐对调用 ``similarity_of`` 会把同一层的 ``center_columns`` / ``gram``
-    重复算 ``O(L)`` 遍，而 CKA 的 Gram 是 O(n·d²) 的大头。
+    ``cosine`` / ``centered_cosine`` / ``cka`` 先把每层**中心化 / 范数 /
+    Gram 各算一次**再算上三角：逐对调用 ``similarity_of`` 会把同一层的
+    这些东西重复算 ``O(L)`` 遍，而 CKA 的 Gram 是 O(n·d²) 的大头。
     """
     n = len(layers)
     out = [[0.0] * n for _ in range(n)]
@@ -230,13 +256,19 @@ def layer_similarity_matrix(
                 out[i][j] = v
                 out[j][i] = v
         return out
-    if metric == "centered_cosine":
-        centered = [
-            center_columns(states_by_layer[layer])[0] for layer in layers
-        ]
+    if metric in ("cosine", "centered_cosine"):
+        layer_states: list[list[list[float]]] = []
+        for layer in layers:
+            x = states_by_layer[layer]
+            if metric == "centered_cosine":
+                x, _ = center_columns(x)
+            layer_states.append(x)
+        norms = [_row_norms(x) for x in layer_states]
         for i in range(n):
             for j in range(i, n):
-                v = mean_cosine(centered[i], centered[j])
+                v = _mean_cosine_precomputed(
+                    layer_states[i], layer_states[j], norms[i], norms[j]
+                )
                 out[i][j] = v
                 out[j][i] = v
         return out
