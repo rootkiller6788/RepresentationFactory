@@ -52,6 +52,7 @@ from .probes import clear_probe_cache, run_probes
 from .schema import (
     CODE_VERSION,
     CaptureRun,
+    CorpusStats,
     LabResult,
     PROBE_KINDS,
     Version,
@@ -423,11 +424,6 @@ def load_result(out_dir: str | Path) -> LabResult | None:
     if not all(p.exists() for p in needed):
         return None
 
-    import csv as _csv
-
-    from .lineage import LineageDAG
-    from .schema import CaptureRun, CorpusStats, LabResult, Version
-
     curves_blob = json.loads((out / "curves.json").read_text(encoding="utf-8"))
     probes_blob = json.loads((out / "probes.json").read_text(encoding="utf-8"))
     findings = json.loads((out / "findings.json").read_text(encoding="utf-8"))
@@ -458,7 +454,7 @@ def load_result(out_dir: str | Path) -> LabResult | None:
     mpath = out / "matrix.csv"
     if mpath.exists():
         with mpath.open(encoding="utf-8", newline="") as fh:
-            for row in _csv.DictReader(fh):
+            for row in csv.DictReader(fh):
                 matrix.append({k: (v if k == "spec_id" else _coerce(v)) for k, v in row.items()})
 
     ref_spec = findings.get("reference_spec")
