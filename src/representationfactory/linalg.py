@@ -153,8 +153,7 @@ def solve_multi(a: Matrix, b: Matrix) -> Matrix:
             m[col], m[piv] = m[piv], m[col]
         inv = 1.0 / m[col][col]
         row_c = m[col]
-        for j in range(col, d + k):
-            row_c[j] *= inv
+        row_c[col:] = [v * inv for v in row_c[col:]]
         for r in range(d):
             if r == col:
                 continue
@@ -162,8 +161,9 @@ def solve_multi(a: Matrix, b: Matrix) -> Matrix:
             if factor == 0.0:
                 continue
             row_r = m[r]
-            for j in range(col, d + k):
-                row_r[j] -= factor * row_c[j]
+            row_r[col:] = [
+                a - factor * b for a, b in zip(row_r[col:], row_c[col:])
+            ]
     return [m[i][d:] for i in range(d)]
 
 
