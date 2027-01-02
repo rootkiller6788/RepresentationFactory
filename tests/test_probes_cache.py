@@ -100,3 +100,32 @@ def test_train_test_split_reuses_precomputed_test_sentences() -> None:
         cap, spec, cfg, rows, _sentence_test_set(cap, spec, cfg)
     )
     assert default == explicit
+
+
+def test_capture_key_distinguishes_same_shape_specimens() -> None:
+    from representationfactory.capture import _capture_fingerprint
+    from representationfactory.probes import _capture_key
+
+    def _model(seed: int):
+        return SimpleNamespace(
+            name="constructive",
+            cfg={"seed": seed, "model": {"d_model": 4}},
+            lexicon=SimpleNamespace(digest=lambda: "lex"),
+        )
+
+    def _data(forms: list[str]):
+        return SimpleNamespace(sequences=[[0, 1]], forms=forms)
+
+    a = _capture_fingerprint(_model(1), _data(["a", "b"]), {"seed": 1, "model": {"d_model": 4}})
+    b = _capture_fingerprint(_model(2), _data(["a", "b"]), {"seed": 2, "model": {"d_model": 4}})
+    c = _capture_fingerprint(_model(1), _data(["x", "b"]), {"seed": 1, "model": {"d_model": 4}})
+    assert len({a, b, c}) == 3
+
+    def _cap(fp: str):
+        return SimpleNamespace(
+            model=SimpleNamespace(name="constructive"),
+            meta={"fingerprint": fp, "attention_samples": 4},
+            data=SimpleNamespace(n_tokens=2, n_sentences=1),
+        )
+
+    assert _capture_key(_cap(a)) != _capture_key(_cap(b))

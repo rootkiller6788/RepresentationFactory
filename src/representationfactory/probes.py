@@ -67,14 +67,17 @@ _PROJECTION_CACHE: dict[tuple, Any] = {}
 def _capture_key(capture: "Capture") -> tuple:
     """被观测对象的身份指纹。
 
-    用模型名 + 语料规模 + 注意力样本数，而不用 ``id(capture)`` ——
-    ``id`` 在对象回收后会被 Python 复用到新对象上，跨多次 ``pipeline.run``
-    时可能撞键（测试里反复建模型就会触发）。规模指纹在「同一份标本」上
-    必然相同、不同标本必然不同。
+    优先用 ``Capture.meta["fingerprint"]``（模型名 + 种子 + 模型配置 +
+    词典 digest + 输入序列内容的稳定哈希），不用 ``id(capture)`` ——
+    ``id`` 在对象回收后会被 Python 复用到新对象上。旧 capture / 测试假对象
+    没有 fingerprint 时退回规模指纹。
     """
     d = capture.data
+    fp = capture.meta.get("fingerprint")
+    if fp is None:
+        fp = (capture.model.name, d.n_tokens, d.n_sentences)
     return (
-        capture.model.name,
+        fp,
         d.n_tokens,
         d.n_sentences,
         int(capture.meta.get("attention_samples", -1)),

@@ -28,12 +28,13 @@ Hook 点
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass, field
 from typing import Any
 
 from .model import ForwardTrace, Model, SpecimenData, forward
-from .schema import HeadStats
+from .schema import HeadStats, stable_id
 
 #: Hook 点。写死成常量而不是回调，见模块文档。
 HOOKS: tuple[str, ...] = ("embedding", "attn_out", "block_out", "ffn_out")
@@ -145,6 +146,25 @@ def head_statistics(trace: ForwardTrace, data: SpecimenData) -> list[HeadStats]:
     return out
 
 
+def _capture_fingerprint(
+    model: Model, data: SpecimenData, cfg: dict[str, Any]
+) -> str:
+    """被观测标本 + 输入数据的稳定指纹（跨进程、跨对象身份）。
+
+    探针缓存用它区分「同规模但不同权重 / 不同配置 / 不同语料」的标本：
+    只用模型名 + token 数 + 句数，在测试里连续构造两份同规模标本时会撞键。
+    """
+    return stable_id(
+        model.name,
+        int(cfg.get("seed", -1)),
+        json.dumps(cfg.get("model", {}), sort_keys=True, ensure_ascii=False),
+        model.lexicon.digest(),
+        ",".join(str(len(seq)) for seq in data.sequences),
+        "\x1e".join(data.forms),
+        n=16,
+    )
+
+
 def capture_model(
     model: Model,
     data: SpecimenData,
@@ -184,6 +204,7 @@ def capture_model(
         meta={
             "attention_samples": len(sample_ids),
             "n_sentences": n_sentences,
+            "fingerprint": _capture_fingerprint(model, data, cfg),
         },
     )
 
