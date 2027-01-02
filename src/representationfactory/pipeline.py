@@ -445,7 +445,12 @@ def load_result(out_dir: str | Path) -> LabResult | None:
     for spec_id in sorted(curves_blob):
         cdict = curves_blob[spec_id]
         pdict = probes_blob.get(spec_id, {})
-        d = {"spec_id": spec_id, "curves": cdict, "probes": pdict, "heads": []}
+        # 头画像在 geometry 探针的 detail 里随 probes.json 落盘：
+        # 从磁盘加载时也还原回 CaptureRun.heads，否则只读命令看到的头数为 0
+        # （与内存里刚跑完流水线的结果不一致）。
+        geo = pdict.get("geometry") or {}
+        geo_heads = (geo.get("detail") or {}).get("heads", [])
+        d = {"spec_id": spec_id, "curves": cdict, "probes": pdict, "heads": geo_heads}
         runs.append(CaptureRun.from_dict(d))
 
     # matrix.csv

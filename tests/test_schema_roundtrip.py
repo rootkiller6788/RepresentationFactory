@@ -95,3 +95,10 @@ def test_capturerun_roundtrip(result):
         assert r2.curves[key].to_dict() == curve.to_dict()
     assert set(r2.probes) == set(run.probes)
     assert [h.to_dict() for h in r2.heads] == [h.to_dict() for h in run.heads]
+
+
+def test_load_result_restores_heads_from_geometry(result, ref_id):
+    """从磁盘加载时，CaptureRun.heads 必须由 geometry 探针 detail 还原。"""
+    run = result.find(ref_id)
+    geo = run.probes["geometry"]
+    assert len(run.heads) == len(geo.detail["heads"]) > 0
