@@ -43,8 +43,7 @@ def eye(n: int) -> Matrix:
 def transpose(a: Matrix) -> Matrix:
     if not a:
         return []
-    n, m = len(a), len(a[0])
-    return [[a[i][j] for i in range(n)] for j in range(m)]
+    return [list(col) for col in zip(*a)]
 
 
 #: ``math.sumprod``（Python 3.12+）在导入时解析一次。热路径上 ``dot`` 会被调用
