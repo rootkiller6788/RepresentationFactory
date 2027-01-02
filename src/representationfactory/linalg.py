@@ -232,11 +232,8 @@ def standardize_columns(x: Matrix) -> tuple[Matrix, Vector, Vector]:
     xc, means = center_columns(x)
     if not xc:
         return [], means, []
-    d = len(xc[0])
-    var = [0.0] * d
-    for row in xc:
-        for j in range(d):
-            var[j] += row[j] * row[j]
+    # 方差按列一次 sumprod：原先逐行双层循环，每个标准化都要扫 n×d 次 Python。
+    var = [dot(col, col) for col in transpose(xc)]
     n = len(xc)
     stds = [math.sqrt(v / n) if v > 0 else 1.0 for v in var]
     out = [[xi / sj for xi, sj in zip(row, stds)] for row in xc]
