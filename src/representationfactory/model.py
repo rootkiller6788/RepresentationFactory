@@ -194,6 +194,9 @@ class LayerWeights:
     units: list[FFNUnit] = field(default_factory=list)
     #: 自动标定出来的阈值（units 的顺序）
     thresholds: list[float] = field(default_factory=list)
+    #: 构造式模型的 ``Wv[h]`` 是选取第 h 个子空间的 select-span 矩阵：
+    #: 记录每段 ``(a, b)`` 后，前向可直接切片取值而不用走矩阵乘（随机对照为 None）。
+    v_spans: list[tuple[int, int]] | None = None
 
     def W1(self) -> list[list[float]]:
         return [list(u.w1) for u in self.units]
@@ -661,6 +664,12 @@ def build_model(
         4: empty,
     }
     layers: list[LayerWeights] = []
+    d_head = d_model // n_heads
+    v_spans = (
+        [(h * d_head, (h + 1) * d_head) for h in range(n_heads)]
+        if constructive
+        else None
+    )
     for l in range(1, n_layers + 1):
         rng = make_rng("layer", seed, l)
         Wq, Wk, Wv, Wo, bq, bk, alibi, sink = _build_attention(
@@ -687,7 +696,7 @@ def build_model(
             LayerWeights(
                 Wq=Wq, Wk=Wk, Wv=Wv, Wo=Wo, bq=bq, bk=bk,
                 alibi=alibi, sink=sink, target_span=targets.get(l, (0, d_model)),
-                units=units,
+                units=units, v_spans=v_spans,
             )
         )
 
@@ -786,7 +795,14 @@ def _layer_forward(
             [[_dot(wk[h][r], hs[j]) + bk[h][r] for r in range(d_head)] for j in range(n)]
             for h in range(n_heads)
         ]
-        vs = [[_matvec(wv[h], hs[j]) for j in range(n)] for h in range(n_heads)]
+        if layer.v_spans is not None:
+            # 构造式 Wv 是各头子空间的 select-span（单位选择矩阵），
+            # 直接切片等价于矩阵乘，省掉每头每 token 的 d_head 次 48 维点积。
+            vs = [
+                [hs[j][a:b] for j in range(n)] for (a, b) in layer.v_spans
+            ]
+        else:
+            vs = [[_matvec(wv[h], hs[j]) for j in range(n)] for h in range(n_heads)]
 
         head_out = [[0.0] * d_model for _ in range(n)]
         per_head_alpha: list[list[list[float]]] = []
