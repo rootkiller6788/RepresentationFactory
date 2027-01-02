@@ -41,7 +41,6 @@ from .linalg import (
     gram_columns,
     matmul,
     transpose,
-    norm,
 )
 
 #: 观测网格里的三种度量。它们的**区别**是本模块存在的理由，见模块文档。
@@ -56,7 +55,9 @@ DISPATCHABLE_METRICS: tuple[str, ...] = SIMILARITY_METRICS + ("rsa",)
 
 
 def cosine(u: list[float], v: list[float]) -> float:
-    nu, nv = norm(u), norm(v)
+    # 内联 norm：逐位置余弦要调用 30 万次，去掉两层函数包装
+    nu = math.sqrt(dot(u, u))
+    nv = math.sqrt(dot(v, v))
     if nu == 0.0 or nv == 0.0:
         return 0.0
     return dot(u, v) / (nu * nv)
