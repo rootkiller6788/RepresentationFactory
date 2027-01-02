@@ -260,6 +260,10 @@ def softmax(logits: list[float]) -> list[float]:
     return [x / total for x in exps]
 
 
+#: 缓存 ``math.tanh``：GELU 在每个前向里被调用数百万次，省掉属性查找。
+_TANH = math.tanh
+
+
 def gelu(x: float) -> float:
     """tanh 近似的 GELU（与主流实现一致）。
 
@@ -269,7 +273,7 @@ def gelu(x: float) -> float:
     ReLU 也能用，但它的折点会让「阈值稍微偏一点就完全没输出」，
     标定的容错小得多。
     """
-    return 0.5 * x * (1.0 + math.tanh(0.7978845608028654 * (x + 0.044715 * x * x * x)))
+    return 0.5 * x * (1.0 + _TANH(0.7978845608028654 * (x + 0.044715 * x * x * x)))
 
 
 def _matvec(m: list[list[float]], v: list[float]) -> list[float]:
